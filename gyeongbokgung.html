@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3개 웹앱 통합 미리보기 및 뷰어</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* 상단 헤더 */
+  header {
+    height: 54px;
+    padding: 0 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 16px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  header span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* 3분할 그리드 영역 */
+  .grid-container {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    padding: 14px;
+    min-height: 0;
+  }
+
+  /* 개별 파일 카드 */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .card:hover {
+    border-color: var(--accent);
+  }
+
+  .card-header {
+    padding: 10px 14px;
+    background: #162032;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .btn-expand {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn-expand:hover {
+    background: var(--accent-hover);
+  }
+
+  /* 미리보기 프레임 래퍼 (클릭 감지용 오버레이 포함) */
+  .preview-wrapper {
+    position: relative;
+    flex: 1;
+    background: #fff;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .preview-wrapper iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+  }
+  /* 한 화면에서 클릭했을 때 바로 확대되도록 덮는 투명 버튼 레이어 */
+  .click-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.05);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .preview-wrapper:hover .click-overlay {
+    opacity: 1;
+    background: rgba(15, 23, 42, 0.35);
+  }
+  .overlay-badge {
+    background: rgba(15, 23, 42, 0.9);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 30px;
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid var(--accent);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+  }
+
+  /* 전체화면 확대 모달 */
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+  }
+  .modal.open {
+    display: flex;
+  }
+  .modal-bar {
+    height: 50px;
+    background: #0f172a;
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .btn-nav {
+    background: #334155;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn-nav:hover { background: #475569; }
+  .btn-close {
+    background: #ef4444;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-close:hover { background: #dc2626; }
+  .modal iframe {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #fff;
+  }
+
+  @media (max-width: 900px) {
+    body { overflow: auto; height: auto; }
+    .grid-container {
+      grid-template-columns: 1fr;
+      height: auto;
+    }
+    .card { height: 420px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📂 프로젝트 파일 3종 통합 뷰어</h1>
+  <span>원하는 화면을 클릭하면 전체 화면으로 조작할 수 있습니다 (ESC로 닫기)</span>
+</header>
+
+<main class="grid-container" id="grid"></main>
+
+<!-- 확대 보기 모달 -->
+<div class="modal" id="modal">
+  <div class="modal-bar">
+    <div class="modal-info">
+      <strong id="modalTitle">파일 제목</strong>
+      <span id="modalFile" class="card-sub">filename.html</span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-nav" onclick="switchModal(-1)">◀ 이전 파일</button>
+      <button class="btn-nav" onclick="switchModal(1)">다음 파일 ▶</button>
+      <a id="newTabLink" href="#" target="_blank" class="btn-nav" style="text-decoration:none;">새 탭에서 열기 ↗</a>
+      <button class="btn-close" onclick="closeModal()">✕ 닫기 (ESC)</button>
+    </div>
+  </div>
+  <iframe id="modalFrame" src=""></iframe>
+</div>
+
+<script>
+  const files = [
+    {
+      title: '1. 서울 길찾기 웹앱',
+      file: 'Seoul_GoogleMaps_GPS_Navigation_2.html',
+      desc: 'Google Maps · GPS · Routes API'
+    },
+    {
+      title: '2. 경복궁 탐방 / 교안 문서',
+      file: 'gyeonbokgung_2.html',
+      desc: '탐방 가이드 및 화면 구성'
+    },
+    {
+      title: '3. 지역별 날씨 웹앱',
+      file: 'weather-app-integrated_2.html',
+      desc: '모의/Open-Meteo API · 도시검색 · 예보'
+    }
+  ];
+
+  let currentIdx = 0;
+  const grid = document.getElementById('grid');
+
+  files.forEach((item, idx) => {
+    const card = document.createElement('section');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-header">
+        <div style="min-width:0;">
+          <div class="card-title">${item.title}</div>
+          <div class="card-sub">${item.file}</div>
+        </div>
+        <button class="btn-expand" onclick="openModal(${idx})">크게 보기</button>
+      </div>
+      <div class="preview-wrapper" onclick="openModal(${idx})">
+        <iframe src="${item.file}" loading="lazy"></iframe>
+        <div class="click-overlay">
+          <div class="overlay-badge">🔍 클릭하여 전체 화면으로 보기</div>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  function openModal(idx) {
+    currentIdx = idx;
+    const item = files[idx];
+    document.getElementById('modalTitle').textContent = item.title;
+    document.getElementById('modalFile').textContent = item.file;
+    document.getElementById('modalFrame').src = item.file;
+    document.getElementById('newTabLink').href = item.file;
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+    document.getElementById('modalFrame').src = '';
+  }
+
+  function switchModal(dir) {
+    const next = (currentIdx + dir + files.length) % files.length;
+    openModal(next);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+  });
+</script>
+
+</body>
+</html>
